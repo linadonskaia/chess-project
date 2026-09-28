@@ -92,9 +92,5 @@ class Board:
         else:
             return False
 
-board = Board()
-print(board.get_cell("a7"))
-print(board.get_cell("a7").color)
-print(board.get_cell("a7").piece_type)
-print(board.get_cell("a7").position)
+
 
