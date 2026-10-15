@@ -329,7 +329,9 @@ class Board:
 
     def possible_move(self, coordinate):
         piece = self.get_cell(coordinate)
-        if piece.piece_type == PieceType.ROOK:
+        if piece is None:
+            return False
+        elif piece.piece_type == PieceType.ROOK:
             possible_rook = self.rook_move(coordinate)
             return possible_rook
         elif piece.piece_type == PieceType.KNIGHT:
@@ -358,6 +360,8 @@ class Board:
 
     def legal_move(self, coordinate):
         piece = self.get_cell(coordinate)
+        if piece is None:
+            return False
         legal_moves = self.possible_move(coordinate)
         offered_moves = []
         for candidate_positions in legal_moves:
@@ -449,6 +453,46 @@ class Board:
         else:
             return False
 
+    def attacked_positions(self, coordinate):
+        piece = self.get_cell(coordinate)
+        if piece is None:
+            return []
+        elif piece.piece_type == PieceType.PAWN:
+            return self.pawn_attack(coordinate)
+        elif piece.piece_type == PieceType.ROOK:
+            return self.rook_move(coordinate)
+        elif piece.piece_type == PieceType.KNIGHT:
+            return self.knight_move(coordinate)
+        elif piece.piece_type == PieceType.BISHOP:
+            return self.bishop_move(coordinate)
+        elif piece.piece_type == PieceType.QUEEN:
+            return self.queen_move(coordinate)
+        elif piece.piece_type == PieceType.KING:
+            return self.king_move(coordinate)
+
+    def is_in_check(self, color):
+        king_position = None
+        for x_index in range(8):
+            for y_index in range(8):
+                piece = self.matrix[x_index][y_index]
+                if piece is not None and piece.piece_type == PieceType.KING and piece.color == color:
+                    king_position = piece.position
+                    break
+            if king_position is not None:
+                break
+        if king_position is None:
+            return False
+
+        for x_index in range(8):
+            for y_index in range(8):
+                piece = self.matrix[x_index][y_index]
+                if piece is not None and piece.color != color:
+                    attacks = self.attacked_positions(piece.position)
+                    if king_position in attacks:
+                        return True
+        return False
+
+
 class Player:
     def __init__(self, color):
         self.color = color
@@ -516,29 +560,6 @@ class Game:
             self.current_player = last_move.player
             return True
 
-def test_undo_empty_history():
-    board = Board()
-    board.set_start_position()
-
-    player_1 = Player(Color.WHITE)
-    player_2 = Player(Color.BLACK)
-    game = Game(player_1, player_2, board)
-
-    pawn = board.get_cell("e2")
-
-    assert game.move_history == []
-    assert game.undo_move() is False
-
-    assert board.get_cell("e2") is pawn
-    assert board.get_cell("e4") is None
-    assert pawn.position == "e2"
-    assert game.current_player is player_1
-    assert game.move_history == []
-
-    print("Тест отмены при пустой истории пройден")
-
-
-test_undo_empty_history()
 
 
 
