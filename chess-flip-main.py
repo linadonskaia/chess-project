@@ -346,6 +346,14 @@ class Board:
             return possible_king
         else:
             possible_pawn = self.pawn_move(coordinate)
+            pawn_attack = self.pawn_attack(coordinate)
+            for attack_coordinate in pawn_attack:
+                attack_piece = self.get_cell(attack_coordinate)
+                if attack_piece:
+                    if attack_piece.color == piece.color:
+                        pass
+                    else:
+                        possible_pawn.append(attack_coordinate)
             return possible_pawn
 
     def legal_move(self, coordinate):
@@ -448,21 +456,33 @@ class Player:
 player_1 = Player(Color.WHITE)
 player_2 = Player(Color.BLACK)
 
+class Move:
+    def __init__(self, player, move_from, move_to, capture_piece, piece):
+        self.player = player
+        self.move_from = move_from
+        self.move_to = move_to
+        self.capture_piece = capture_piece
+        self.piece = piece
+
+
 class Game:
     def __init__(self, player_1, player_2, board):
         self.player_1 = player_1
         self.player_2 = player_2
         self.board = board
         self.current_player = player_1
+        self.move_history = []
 
     def make_move(self, start, target):
         piece = self.board.get_cell(start)
+        capture_piece = self.board.get_cell(target)
         if piece == None:
             return False
         if self.current_player == self.player_1:
             if self.current_player.color == piece.color:
                 result = self.board.make_move(start, target)
                 if result:
+                    self.move_history.append(Move(self.current_player, start, target, capture_piece, piece))
                     self.current_player = self.player_2
                     return True
                 else:
@@ -473,6 +493,7 @@ class Game:
             if self.current_player.color == piece.color:
                 result = self.board.make_move(start, target)
                 if result:
+                    self.move_history.append(Move(self.current_player, start, target, capture_piece, piece))
                     self.current_player = self.player_1
                     return True
                 else:
@@ -480,14 +501,48 @@ class Game:
             else:
                 return False
 
+    def undo_move(self):
+        if self.move_history == []:
+            return False
+        else:
+            last_move = self.move_history.pop()
+            piece_move = self.board.get_cell(last_move.move_to)
+            self.board.set_cell(last_move.move_to, None)
+            self.board.set_cell(last_move.move_from, piece_move)
+            piece_move.position = last_move.move_from
+            if last_move.capture_piece is not None:
+                self.board.set_cell(last_move.move_to, last_move.capture_piece)
+                last_move.capture_piece.position = last_move.move_to
+            self.current_player = last_move.player
+            return True
 
-player_1 = Player(Color.WHITE)
-player_2 = Player(Color.BLACK)
+def test_undo_empty_history():
+    board = Board()
+    board.set_start_position()
 
-board = Board()
-game = Game(player_1, player_2, board)
+    player_1 = Player(Color.WHITE)
+    player_2 = Player(Color.BLACK)
+    game = Game(player_1, player_2, board)
 
-print(game.make_move('e2', 'e4'))
-print(game.make_move('e7', 'e5'))
-print(game.current_player.color)
+    pawn = board.get_cell("e2")
+
+    assert game.move_history == []
+    assert game.undo_move() is False
+
+    assert board.get_cell("e2") is pawn
+    assert board.get_cell("e4") is None
+    assert pawn.position == "e2"
+    assert game.current_player is player_1
+    assert game.move_history == []
+
+    print("Тест отмены при пустой истории пройден")
+
+
+test_undo_empty_history()
+
+
+
+
+
+
 
