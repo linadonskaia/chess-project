@@ -813,6 +813,44 @@ class Board:
             return False
         return True
 
+    def is_insufficient_material(self):
+        pieces = []
+
+        for x_index in range(8):
+            for y_index in range(8):
+                piece = self.matrix[x_index][y_index]
+                if piece is not None and piece.piece_type is not PieceType.KING:
+                    pieces.append(piece)
+
+        if len(pieces) == 0:
+            return True
+
+        if len(pieces) == 1:
+            if pieces[0].piece_type is PieceType.BISHOP or pieces[0].piece_type is PieceType.KNIGHT:
+                return True
+            else:
+                return False
+
+        if len(pieces) == 2:
+            if (pieces[0].piece_type is PieceType.BISHOP
+                    and pieces[1].piece_type is PieceType.BISHOP):
+                position = pieces[0].position
+                x_index = x_string.index(position[0])
+                y_index = y_string.index(int(position[1]))
+
+                color_1 = (x_index + y_index) % 2
+
+                position = pieces[1].position
+                x_index = x_string.index(position[0])
+                y_index = y_string.index(int(position[1]))
+
+                color_2 = (x_index + y_index) % 2
+
+                if color_1 == color_2:
+                    return True
+                else:
+                    return False
+        return False
 
 class Player:
     def __init__(self, color):
@@ -844,8 +882,9 @@ class Game:
 
         return (
                 self.board.is_checkmate(color)
-                or self.board.is_stalemate(color)
-        )
+        or self.board.is_stalemate(color)
+        or self.board.is_insufficient_material()
+    )
 
     def make_move(self, start, target, promotion_piece_type=None):
         piece = self.board.get_cell(start)

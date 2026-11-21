@@ -2320,6 +2320,104 @@ def test_en_passant_exposes_king(game, board):
     assert board.get_cell("h5") is rook
     assert board.get_cell("a5") is king
 
+def test_insufficient_material_kings_only():
+    board = Board()
+
+    for x_index in range(8):
+        for y_index in range(8):
+            piece = board.matrix[x_index][y_index]
+
+            if piece is not None and piece.piece_type is not PieceType.KING:
+                coordinate = board.gen_coordinate(x_index, y_index)
+                board.set_cell(coordinate, None)
+
+    assert board.is_insufficient_material() is True
+
+def test_insufficient_material_one_knight():
+    board = Board()
+
+    for x in range(8):
+        for y in range(8):
+            piece = board.matrix[x][y]
+            if piece is not None and piece.piece_type not in (
+                PieceType.KING, PieceType.KNIGHT
+            ):
+                board.set_cell(board.gen_coordinate(x, y), None)
+
+    # Оставляем только одного коня
+    board.set_cell("b8", None)
+    board.set_cell("g1", None)
+    board.set_cell("g8", None)
+
+    assert board.is_insufficient_material() is True
+
+
+def test_insufficient_material_one_bishop():
+    board = Board()
+
+    for x in range(8):
+        for y in range(8):
+            piece = board.matrix[x][y]
+            if piece is not None and piece.piece_type not in (
+                PieceType.KING, PieceType.BISHOP
+            ):
+                board.set_cell(board.gen_coordinate(x, y), None)
+
+    # Удаляем трёх из четырёх слонов
+    for coordinate in ("c8", "f8", "f1"):
+        board.set_cell(coordinate, None)
+
+    assert board.is_insufficient_material() is True
+
+
+def test_insufficient_material_bishops_same_square_color():
+    board = Board()
+
+    for x in range(8):
+        for y in range(8):
+            board.matrix[x][y] = None
+
+    board.set_cell("e1", Piece(Color.WHITE, PieceType.KING, "e1"))
+    board.set_cell("e8", Piece(Color.BLACK, PieceType.KING, "e8"))
+    board.set_cell("c1", Piece(Color.WHITE, PieceType.BISHOP, "c1"))
+    board.set_cell("f8", Piece(Color.BLACK, PieceType.BISHOP, "f8"))
+
+    assert board.is_insufficient_material() is True
+
+
+def test_insufficient_material_bishops_different_square_colors():
+    board = Board()
+
+    for x in range(8):
+        for y in range(8):
+            board.matrix[x][y] = None
+
+    board.set_cell("e1", Piece(Color.WHITE, PieceType.KING, "e1"))
+    board.set_cell("e8", Piece(Color.BLACK, PieceType.KING, "e8"))
+    board.set_cell("c1", Piece(Color.WHITE, PieceType.BISHOP, "c1"))
+    board.set_cell("c8", Piece(Color.BLACK, PieceType.BISHOP, "c8"))
+
+    assert board.is_insufficient_material() is False
+
+
+def test_game_over_insufficient_material():
+    board = Board()
+
+    for x in range(8):
+        for y in range(8):
+            piece = board.matrix[x][y]
+
+            if piece is not None and piece.piece_type is not PieceType.KING:
+                board.set_cell(board.gen_coordinate(x, y), None)
+
+    player_1 = Player(Color.WHITE)
+    player_2 = Player(Color.BLACK)
+
+    game = Game(player_1, player_2, board)
+
+    assert board.is_insufficient_material() is True
+    assert game.is_game_over() is True
+
 
 
 
