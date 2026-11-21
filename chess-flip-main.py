@@ -447,17 +447,27 @@ class Board:
                         possible_pawn.append(attack_coordinate)
             return possible_pawn
 
-    def legal_move(self, coordinate):
+    def legal_move(self, coordinate, en_passant_target=None):
         piece = self.get_cell(coordinate)
         if piece is None:
             return False
         legal_moves = self.possible_move(coordinate)
+        if en_passant_target is not None:
+            legal_moves.append(en_passant_target)
         offered_moves = []
         for candidate_positions in legal_moves:
             attack_found = False
             target_piece = self.get_cell(candidate_positions)
+            captured_position = None
+            captured_piece = None
+
+            if candidate_positions == en_passant_target:
+                captured_position = candidate_positions[0] + coordinate[1]
+                captured_piece = self.get_cell(captured_position)
+                self.set_cell(captured_position, None)
             self.set_cell(coordinate, None)
             self.set_cell(candidate_positions, piece)
+
             for row in self.matrix:
                 for cell in row:
                     if cell != None:
@@ -526,16 +536,22 @@ class Board:
 
             self.set_cell(coordinate, piece)
             self.set_cell(candidate_positions, target_piece)
+
+            if captured_position is not None:
+                self.set_cell(captured_position, captured_piece)
         return offered_moves
 
-    def make_move(self, start, target):
+    def make_move(self, start, target, en_passant_target=None):
         start_move = self.get_cell(start)
         if start_move == None:
             return False
 
-        legal = self.legal_move(start)
+        legal = self.legal_move(start, en_passant_target)
         if target in legal:
             self.set_cell(start, None)
+            if en_passant_target == target:
+                captured_position = target[0] + start[1]
+                self.set_cell(captured_position, None)
             self.set_cell(target, start_move)
             start_move.position = target
             return True
@@ -597,7 +613,8 @@ class Board:
                 piece = self.matrix[x_index][y_index]
                 if piece is not None and piece.color != color:
                     attacks = self.attacked_positions(piece.position)
-                    if king_position in attacks:
+                    attacks = self.attacked_positions(piece.position)
+                    if attacks is not None and king_position in attacks:
                         return True
         return False
 
@@ -728,6 +745,74 @@ class Board:
         else:
             return False
 
+    def en_passant(self, start, target, color, move_history):
+        piece_position = self.get_cell(start)
+        en_passant_positions = {
+            Color.WHITE: {
+                'start_rank': '5',
+                'target_rank': '6',
+                'enemy_start_rank': '7',
+                'enemy_end_rank': '5'
+            },
+            Color.BLACK: {
+                'start_rank': '4',
+                'target_rank': '3',
+                'enemy_start_rank': '2',
+                'enemy_end_rank': '4'
+            }
+        }
+
+        if piece_position is None:
+            return False
+
+        if piece_position.piece_type is not PieceType.PAWN:
+            return False
+
+        if piece_position.color != color:
+            return False
+        piece_coordinate = en_passant_positions[color]
+
+        if start[1] != piece_coordinate['start_rank']:
+            return False
+
+        if target[1] != piece_coordinate['target_rank']:
+            return False
+
+        start_x = x_string.index(start[0])
+        target_x = x_string.index(target[0])
+
+        if abs(start_x - target_x) != 1:
+            return False
+
+        if self.get_cell(target) is not None:
+            return False
+
+        enemy_position = target[0] + piece_coordinate['enemy_end_rank']
+
+        enemy_piece = self.get_cell(enemy_position)
+
+        if (enemy_piece is None
+                or enemy_piece.piece_type is not PieceType.PAWN
+                or enemy_piece.color == color):
+            return False
+
+        if not move_history:
+            return False
+
+        last_move = move_history[-1]
+
+        if last_move.move_to != enemy_position:
+            return False
+
+        enemy_start = target[0] + piece_coordinate['enemy_start_rank']
+
+        if last_move.move_from != enemy_start:
+            return False
+
+        if last_move.piece is not enemy_piece:
+            return False
+        return True
+
 
 class Player:
     def __init__(self, color):
@@ -737,12 +822,13 @@ player_1 = Player(Color.WHITE)
 player_2 = Player(Color.BLACK)
 
 class Move:
-    def __init__(self, player, move_from, move_to, capture_piece, piece):
+    def __init__(self, player, move_from, move_to, capture_piece, piece, is_en_passant=False):
         self.player = player
         self.move_from = move_from
         self.move_to = move_to
         self.capture_piece = capture_piece
         self.piece = piece
+        self.is_en_passant = is_en_passant
 
 
 class Game:
@@ -813,11 +899,24 @@ class Game:
                 ):
                     return False
 
-            result = self.board.make_move(start, target)
+            is_en_passant = self.board.en_passant(
+                start, target, piece.color, self.move_history
+            )
+            if is_en_passant:
+                captured_position = target[0] + start[1]
+                capture_piece = self.board.get_cell(captured_position)
+
+            result = self.board.make_move(
+                start,
+                target,
+                target if is_en_passant else None
+            )
             if result:
                 if is_promotion:
                     pawn_promotion = self.board.pawn_change(target, promotion_piece_type)
-                self.move_history.append(Move(self.current_player, start, target, capture_piece, piece))
+                self.move_history.append(
+                    Move(self.current_player, start, target, capture_piece, piece, is_en_passant)
+                )
                 self.current_player = (
                 self.player_2 if self.current_player == self.player_1
                     else self.player_1
@@ -825,6 +924,8 @@ class Game:
                 return True
             else:
                 return False
+
+        return False
 
     def undo_move(self):
         if self.move_history == []:
@@ -836,8 +937,13 @@ class Game:
             self.board.set_cell(last_move.move_from, piece_move)
             piece_move.position = last_move.move_from
             if last_move.capture_piece is not None:
-                self.board.set_cell(last_move.move_to, last_move.capture_piece)
-                last_move.capture_piece.position = last_move.move_to
+                if last_move.is_en_passant:
+                    captured_position = last_move.move_to[0] + last_move.move_from[1]
+                    self.board.set_cell(captured_position, last_move.capture_piece)
+                    last_move.capture_piece.position = captured_position
+                else:
+                    self.board.set_cell(last_move.move_to, last_move.capture_piece)
+                    last_move.capture_piece.position = last_move.move_to
             self.current_player = last_move.player
             return True
 
