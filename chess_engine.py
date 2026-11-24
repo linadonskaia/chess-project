@@ -1,6 +1,7 @@
 import chess
 import chess.engine
 from enum import Enum
+from threading import RLock
 
 x_string= ['a','b','c','d','e','f','g','h']
 y_string= [1,2,3,4,5,6,7,8]
@@ -834,6 +835,7 @@ class Game:
         self.evaluator = evaluator
         self.analysis_board = chess.Board() if evaluator is not None else None
         self.pending_scores = []
+        self.lock = RLock()
 
     def is_game_over(self):
         color = self.current_player.color
@@ -872,27 +874,28 @@ class Game:
                 ]
 
     def process_pending_scores(self):
-        if self.evaluator is None:
-            return
+        with self.lock:
+            if self.evaluator is None:
+                return
 
-        processed = 0
+            processed = 0
 
-        for index, position, player_move in self.pending_scores:
-            try:
-                points = self.calculate_move_points(position, player_move)
-            except (chess.engine.EngineError, TimeoutError, OSError):
+            for index, position, player_move in self.pending_scores:
                 try:
-                    self.evaluator.restart()
+                    points = self.calculate_move_points(position, player_move)
                 except (chess.engine.EngineError, TimeoutError, OSError):
+                    try:
+                        self.evaluator.restart()
+                    except (chess.engine.EngineError, TimeoutError, OSError):
+                        break
+
                     break
 
-                break
+                self.points_history[index] = points
+                self.total_points += points
+                processed += 1
 
-            self.points_history[index] = points
-            self.total_points += points
-            processed += 1
-
-        self.pending_scores = self.pending_scores[processed:]
+            self.pending_scores = self.pending_scores[processed:]
 
     def convert_move(self, move):
         uci = move.move_from + move.move_to
@@ -930,6 +933,59 @@ class Game:
 
         self.analysis_board.push(player_move)
         self.add_points(points)
+
+    def get_legal_moves(self, start):
+        with self.lock:
+            if self.game_over or self.is_game_over():
+                return []
+
+            if not (
+                    isinstance(start, str)
+                    and len(start) == 2
+                    and start[0] in "abcdefgh"
+                    and start[1] in "12345678"
+            ):
+                return []
+
+            piece = self.board.get_cell(start)
+
+            if piece is None:
+                return []
+
+            if piece.color != self.current_player.color:
+                return []
+
+            en_passant_target = None
+
+            if piece.piece_type == PieceType.PAWN:
+                for file in "abcdefgh":
+                    for rank in ("3", "6"):
+                        target = file + rank
+
+                        if self.board.en_passant(
+                                start, target, piece.color, self.move_history
+                        ):
+                            en_passant_target = target
+                            break
+
+                    if en_passant_target is not None:
+                        break
+
+            legal_moves = self.board.legal_move(
+                start, en_passant_target
+            )
+
+            if piece.piece_type == PieceType.KING:
+                castling_moves = {
+                    "e1": ["g1", "c1"],
+                    "e8": ["g8", "c8"]
+                }
+
+                for target in castling_moves.get(start, []):
+                    if self.board.castling(start, target, self.move_history):
+                        legal_moves.append(target)
+
+            return legal_moves
 
     def handle_castling(self, start, target, piece):
         castling_moves = [
@@ -1004,127 +1060,129 @@ class Game:
         return self.board.get_cell(target)
 
     def make_move(self, start, target, promotion_piece_type=None):
-        if self.game_over or self.is_game_over():
-            return False
+        with self.lock:
+            if self.game_over or self.is_game_over():
+                return False
 
-        if not (
-                isinstance(start, str)
-                and isinstance(target, str)
-                and len(start) == 2
-                and len(target) == 2
-                and start[0] in "abcdefgh"
-                and target[0] in "abcdefgh"
-                and start[1] in "12345678"
-                and target[1] in "12345678"
-        ):
-            return False
-        piece = self.board.get_cell(start)
+            if not (
+                    isinstance(start, str)
+                    and isinstance(target, str)
+                    and len(start) == 2
+                    and len(target) == 2
+                    and start[0] in "abcdefgh"
+                    and target[0] in "abcdefgh"
+                    and start[1] in "12345678"
+                    and target[1] in "12345678"
+            ):
+                return False
+            piece = self.board.get_cell(start)
 
-        if promotion_piece_type is not None and (
-                piece is None
-                or piece.piece_type != PieceType.PAWN
-        ):
-            return False
+            if promotion_piece_type is not None and (
+                    piece is None
+                    or piece.piece_type != PieceType.PAWN
+            ):
+                return False
 
-        castling_moves = [
-            ('e1', 'g1'),
-            ('e1', 'c1'),
-            ('e8', 'g8'),
-            ('e8', 'c8'),
-        ]
-        if piece is None:
-            return False
+            castling_moves = [
+                ('e1', 'g1'),
+                ('e1', 'c1'),
+                ('e8', 'g8'),
+                ('e8', 'c8'),
+            ]
+            if piece is None:
+                return False
 
-        if self.current_player.color != piece.color:
-            return False
+            if self.current_player.color != piece.color:
+                return False
 
-        if (start, target) in castling_moves and piece.piece_type == PieceType.KING:
-            return self.handle_castling(start, target, piece)
+            if (start, target) in castling_moves and piece.piece_type == PieceType.KING:
+                return self.handle_castling(start, target, piece)
 
-        is_promotion = self.is_promotion(piece, target)
-        is_valid_promotion = self.is_valid_promotion(promotion_piece_type)
+            is_promotion = self.is_promotion(piece, target)
+            is_valid_promotion = self.is_valid_promotion(promotion_piece_type)
 
-        if not is_promotion and promotion_piece_type is not None:
-            return False
+            if not is_promotion and promotion_piece_type is not None:
+                return False
 
-        if is_promotion and not is_valid_promotion:
-            return False
+            if is_promotion and not is_valid_promotion:
+                return False
 
-        is_en_passant = self.board.en_passant(
-            start, target, piece.color, self.move_history
-        )
-        capture_piece = self.get_captured_piece(start, target, is_en_passant)
+            is_en_passant = self.board.en_passant(
+                start, target, piece.color, self.move_history
+            )
+            capture_piece = self.get_captured_piece(start, target, is_en_passant)
 
-        result = self.board.make_move(
-            start,
-            target,
-            target if is_en_passant else None
-        )
-        if not result:
-            return False
+            result = self.board.make_move(
+                start,
+                target,
+                target if is_en_passant else None
+            )
+            if not result:
+                return False
 
-        if is_promotion:
-            self.board.pawn_change(target, promotion_piece_type)
+            if is_promotion:
+                self.board.pawn_change(target, promotion_piece_type)
 
-        move = Move(
-            self.current_player,
-            start,
-            target,
-            capture_piece,
-            piece,
-            is_en_passant,
-            is_promotion=is_promotion,
-            promotion_piece_type=promotion_piece_type if is_promotion else None
-        )
-        self.complete_move(move)
-        return True
+            move = Move(
+                self.current_player,
+                start,
+                target,
+                capture_piece,
+                piece,
+                is_en_passant,
+                is_promotion=is_promotion,
+                promotion_piece_type=promotion_piece_type if is_promotion else None
+            )
+            self.complete_move(move)
+            return True
 
     def undo_move(self):
-        if not self.move_history:
-            return False
+        with self.lock:
+            if not self.move_history:
+                return False
 
-        last_move = self.move_history.pop()
+            last_move = self.move_history.pop()
 
-        if last_move.is_promotion:
-            piece_move = last_move.piece
-        else:
-            piece_move = self.board.get_cell(last_move.move_to)
-
-        self.board.set_cell(last_move.move_to, None)
-        self.board.set_cell(last_move.move_from, piece_move)
-        piece_move.position = last_move.move_from
-        castling_rooks = {
-            ('e1', 'g1'): ('h1', 'f1'),
-            ('e1', 'c1'): ('a1', 'd1'),
-            ('e8', 'g8'): ('h8', 'f8'),
-            ('e8', 'c8'): ('a8', 'd8')
-        }
-        if last_move.is_castling:
-            rook_start, rook_target = castling_rooks[
-                (last_move.move_from, last_move.move_to)
-            ]
-            rook = self.board.get_cell(rook_target)
-            self.board.set_cell(rook_target, None)
-            self.board.set_cell(rook_start, rook)
-            rook.position = rook_start
-
-        if last_move.capture_piece is not None:
-            if last_move.is_en_passant:
-                captured_position = last_move.move_to[0] + last_move.move_from[1]
-                self.board.set_cell(captured_position, last_move.capture_piece)
-                last_move.capture_piece.position = captured_position
+            if last_move.is_promotion:
+                piece_move = last_move.piece
             else:
-                self.board.set_cell(last_move.move_to, last_move.capture_piece)
-                last_move.capture_piece.position = last_move.move_to
-        self.current_player = last_move.player
-        self.game_over = self.is_game_over()
+                piece_move = self.board.get_cell(last_move.move_to)
 
-        if self.analysis_board is not None:
-            self.analysis_board.pop()
+            self.board.set_cell(last_move.move_to, None)
+            self.board.set_cell(last_move.move_from, piece_move)
+            piece_move.position = last_move.move_from
+            castling_rooks = {
+                ('e1', 'g1'): ('h1', 'f1'),
+                ('e1', 'c1'): ('a1', 'd1'),
+                ('e8', 'g8'): ('h8', 'f8'),
+                ('e8', 'c8'): ('a8', 'd8')
+            }
+            if last_move.is_castling:
+                rook_start, rook_target = castling_rooks[
+                    (last_move.move_from, last_move.move_to)
+                ]
+                rook = self.board.get_cell(rook_target)
+                self.board.set_cell(rook_target, None)
+                self.board.set_cell(rook_start, rook)
+                rook.position = rook_start
 
-        if self.points_history:
-            self.remove_points()
-        return True
+            if last_move.capture_piece is not None:
+                if last_move.is_en_passant:
+                    captured_position = last_move.move_to[0] + last_move.move_from[1]
+                    self.board.set_cell(captured_position, last_move.capture_piece)
+                    last_move.capture_piece.position = captured_position
+                else:
+                    self.board.set_cell(last_move.move_to, last_move.capture_piece)
+                    last_move.capture_piece.position = last_move.move_to
+            self.current_player = last_move.player
+            self.game_over = self.is_game_over()
+
+            if self.analysis_board is not None:
+                self.analysis_board.pop()
+
+            if self.points_history:
+                self.remove_points()
+            return True
 
 
 

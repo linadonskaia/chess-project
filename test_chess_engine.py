@@ -1,18 +1,6 @@
-import importlib.util
-
-spec = importlib.util.spec_from_file_location(
-    "chess_engine", "chess-flip-main.py"
+from chess_engine import (
+    Board, Piece, Color, PieceType, Player, Game, Move
 )
-chess_engine = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(chess_engine)
-
-Board = chess_engine.Board
-Piece = chess_engine.Piece
-Color = chess_engine.Color
-PieceType = chess_engine.PieceType
-Player = chess_engine.Player
-Game = chess_engine.Game
-Move = chess_engine.Move
 
 def test_legal_move_cannot_expose_own_king():
     board = Board()

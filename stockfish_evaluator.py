@@ -1,26 +1,31 @@
 import chess
 import chess.engine
+from threading import RLock
 
 
 class StockfishEvaluator:
     def __init__(self, engine_path):
         self.engine_path = engine_path
+        self.lock = RLock()
         self.engine = chess.engine.SimpleEngine.popen_uci(self.engine_path)
 
     def close(self):
-        self.engine.quit()
+        with self.lock:
+            self.engine.quit()
 
     def restart(self):
-        self.engine.close()
-        self.engine = chess.engine.SimpleEngine.popen_uci(
-            self.engine_path
-        )
+        with self.lock:
+            self.engine.close()
+            self.engine = chess.engine.SimpleEngine.popen_uci(
+                self.engine_path
+            )
 
     def analyze_position(self, board, depth=12):
-        return self.engine.analyse(
-            board,
-            chess.engine.Limit(depth=depth)
-        )
+        with self.lock:
+            return self.engine.analyse(
+                board,
+                chess.engine.Limit(depth=depth)
+            )
 
     def get_best_move(self, board):
         result = self.analyze_position(board)
@@ -32,22 +37,23 @@ class StockfishEvaluator:
         return score.score(mate_score=100000)
 
     def evaluate_move(self, board, player_move):
-        player_color = board.turn
-        best_result = self.analyze_position(board)
-        best_score = best_result["score"].pov(player_color)
+        with self.lock:
+            player_color = board.turn
+            best_result = self.analyze_position(board)
+            best_score = best_result["score"].pov(player_color)
 
-        player_result = self.engine.analyse(
-            board,
-            chess.engine.Limit(depth=12),
-            root_moves=[player_move]
-        )
-        player_score = player_result["score"].pov(player_color)
+            player_result = self.engine.analyse(
+                board,
+                chess.engine.Limit(depth=12),
+                root_moves=[player_move]
+            )
+            player_score = player_result["score"].pov(player_color)
 
-        best_cp = best_score.score(mate_score=100000)
-        player_cp = player_score.score(mate_score=100000)
+            best_cp = best_score.score(mate_score=100000)
+            player_cp = player_score.score(mate_score=100000)
 
-        loss = max(0, best_cp - player_cp)
-        return loss
+            loss = max(0, best_cp - player_cp)
+            return loss
 
     def calculate_points(self, loss):
         if loss <= 15:
