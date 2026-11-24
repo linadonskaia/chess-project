@@ -1,4 +1,7 @@
+import chess
+import chess.engine
 from enum import Enum
+
 x_string= ['a','b','c','d','e','f','g','h']
 y_string= [1,2,3,4,5,6,7,8]
 start_position= {'a1': 'ROOK',
@@ -416,6 +419,16 @@ class Board:
                 coordinate_list.append(coordinate_king)
         return coordinate_list
 
+    def find_king(self, color):
+        for x_index in range(8):
+            for y_index in range(8):
+                piece = self.matrix[x_index][y_index]
+
+                if piece is not None and piece.piece_type == PieceType.KING and piece.color == color:
+                    return self.gen_coordinate(x_index, y_index)
+        return None
+
+
     def possible_move(self, coordinate):
         piece = self.get_cell(coordinate)
         if piece is None:
@@ -456,89 +469,33 @@ class Board:
             legal_moves.append(en_passant_target)
         offered_moves = []
         for candidate_positions in legal_moves:
-            attack_found = False
             target_piece = self.get_cell(candidate_positions)
+            if (
+                    target_piece is not None
+                    and target_piece.piece_type == PieceType.KING
+            ):
+                continue
             captured_position = None
             captured_piece = None
 
             if candidate_positions == en_passant_target:
                 captured_position = candidate_positions[0] + coordinate[1]
                 captured_piece = self.get_cell(captured_position)
-                self.set_cell(captured_position, None)
-            self.set_cell(coordinate, None)
-            self.set_cell(candidate_positions, piece)
+            try:
+                if captured_position is not None:
+                    self.set_cell(captured_position, None)
+                self.set_cell(coordinate, None)
+                self.set_cell(candidate_positions, piece)
 
-            for row in self.matrix:
-                for cell in row:
-                    if cell != None:
-                        if cell.piece_type == PieceType.KING:
-                            if cell.color == piece.color:
-                                if piece.piece_type == PieceType.KING:
-                                    king_positions = candidate_positions
-                                else:
-                                    king_positions = cell.position
+                if not self.is_in_check(piece.color):
+                    offered_moves.append(candidate_positions)
 
-            for row in self.matrix:
-                for cell in row:
-                    if cell != None:
-                        if cell.piece_type == PieceType.PAWN:
-                            if piece.color != cell.color:
-                                pawn_positions = cell.position
-                                pawn_break = self.pawn_attack(pawn_positions)
+            finally:
+                self.set_cell(coordinate, piece)
+                self.set_cell(candidate_positions, target_piece)
 
-                                if king_positions in pawn_break:
-                                    attack_found = True
-
-                        if cell.piece_type == PieceType.ROOK:
-                            if piece.color != cell.color:
-                                rook_positions = cell.position
-                                rook_break = self.rook_move(rook_positions)
-
-                                if king_positions in rook_break:
-                                    attack_found = True
-
-                        if cell.piece_type == PieceType.KNIGHT:
-                            if piece.color != cell.color:
-                                knight_positions = cell.position
-                                knight_break = self.knight_move(knight_positions)
-
-                                if king_positions in knight_break:
-                                    attack_found = True
-
-                        if cell.piece_type == PieceType.BISHOP:
-                            if piece.color != cell.color:
-                                bishop_positions = cell.position
-                                bishop_break = self.bishop_move(bishop_positions)
-
-                                if king_positions in bishop_break:
-                                    attack_found = True
-
-                        if cell.piece_type == PieceType.QUEEN:
-                            if piece.color != cell.color:
-                                queen_positions = cell.position
-                                queen_break = self.queen_move(queen_positions)
-
-                                if king_positions in queen_break:
-                                    attack_found = True
-
-                        if cell.piece_type == PieceType.KING:
-                            if piece.color != cell.color:
-                                enemy_king_positions = cell.position
-                                king_break = self.king_move(enemy_king_positions)
-
-                                if king_positions in king_break:
-                                    attack_found = True
-
-            if attack_found:
-               pass
-            else:
-                offered_moves.append(candidate_positions)
-
-            self.set_cell(coordinate, piece)
-            self.set_cell(candidate_positions, target_piece)
-
-            if captured_position is not None:
-                self.set_cell(captured_position, captured_piece)
+                if captured_position is not None:
+                    self.set_cell(captured_position, captured_piece)
         return offered_moves
 
     def make_move(self, start, target, en_passant_target=None):
@@ -595,16 +552,18 @@ class Board:
         elif piece.piece_type == PieceType.KING:
             return self.king_attack(coordinate)
 
-    def is_in_check(self, color):
-        king_position = None
+    def has_legal_moves(self, color):
         for x_index in range(8):
             for y_index in range(8):
                 piece = self.matrix[x_index][y_index]
-                if piece is not None and piece.piece_type == PieceType.KING and piece.color == color:
-                    king_position = piece.position
-                    break
-            if king_position is not None:
-                break
+                if piece is not None and piece.color == color:
+                    coordinate = self.gen_coordinate(x_index, y_index)
+                    if self.legal_move(coordinate):
+                        return True
+        return False
+
+    def is_in_check(self, color):
+        king_position = self.find_king(color)
         if king_position is None:
             return False
 
@@ -612,37 +571,27 @@ class Board:
             for y_index in range(8):
                 piece = self.matrix[x_index][y_index]
                 if piece is not None and piece.color != color:
-                    attacks = self.attacked_positions(piece.position)
-                    attacks = self.attacked_positions(piece.position)
-                    if attacks is not None and king_position in attacks:
+                    coordinate = self.gen_coordinate(x_index, y_index)
+                    attacks = self.attacked_positions(coordinate)
+                    if king_position in attacks:
                         return True
         return False
 
+
     def is_checkmate(self, color):
-        if self.is_in_check(color) == False:
-            return False
-        else:
-            for x_index in range(8):
-                for y_index in range(8):
-                    piece = self.matrix[x_index][y_index]
-                    if piece is not None and piece.color == color:
-                        piece_position = piece.position
-                        if self.legal_move(piece_position) != []:
-                            return False
-        return True
+        moves = self.has_legal_moves(color)
+        in_check = self.is_in_check(color)
+        if in_check and not moves:
+            return True
+        return False
+
 
     def is_stalemate(self, color):
-        if self.is_in_check(color):
-            return False
-        else:
-            for x_index in range(8):
-                for y_index in range(8):
-                    piece = self.matrix[x_index][y_index]
-                    if piece is not None and piece.color == color:
-                        piece_position = piece.position
-                        if self.legal_move(piece_position) != []:
-                            return False
+        moves = self.has_legal_moves(color)
+        in_check = self.is_in_check(color)
+        if not in_check and not moves:
             return True
+        return False
 
     def castling(self, king_position,target_position, move_history):
         castling_operations = {
@@ -723,27 +672,27 @@ class Board:
             Color.WHITE: ('a8', 'b8','c8','d8','e8','f8','g8','h8'),
             Color.BLACK : ('a1', 'b1','c1','d1','e1','f1','g1','h1')
         }
-
-        if piece_position is not None:
-            pawn_coordinate = pawn_positions[piece_position.color]
-            if piece_position.piece_type is PieceType.PAWN:
-                if position in pawn_coordinate:
-                    if piece_type in (PieceType.KNIGHT,
-                                      PieceType.ROOK,
-                                      PieceType.QUEEN,
-                                      PieceType.BISHOP
-                                      ):
-                        piece = Piece(piece_position.color, piece_type, position)
-                        self.set_cell(position, piece)
-                        return True
-                    else:
-                        return False
-                else:
-                    return False
-            else:
-                return False
-        else:
+        if piece_position is None:
             return False
+
+        pawn_coordinate = pawn_positions[piece_position.color]
+
+        if piece_position.piece_type is not PieceType.PAWN:
+            return False
+
+        if position not in pawn_coordinate:
+            return False
+
+        if piece_type not in (PieceType.KNIGHT,
+                          PieceType.ROOK,
+                          PieceType.QUEEN,
+                          PieceType.BISHOP
+                          ):
+            return False
+
+        piece = Piece(piece_position.color, piece_type, position)
+        self.set_cell(position, piece)
+        return True
 
     def en_passant(self, start, target, color, move_history):
         piece_position = self.get_cell(start)
@@ -860,35 +809,129 @@ player_1 = Player(Color.WHITE)
 player_2 = Player(Color.BLACK)
 
 class Move:
-    def __init__(self, player, move_from, move_to, capture_piece, piece, is_en_passant=False):
+    def __init__(self, player, move_from, move_to, capture_piece, piece, is_en_passant=False, is_castling=False, is_promotion=False, promotion_piece_type=None):
         self.player = player
         self.move_from = move_from
         self.move_to = move_to
         self.capture_piece = capture_piece
         self.piece = piece
         self.is_en_passant = is_en_passant
+        self.is_castling = is_castling
+        self.is_promotion = is_promotion
+        self.promotion_piece_type = promotion_piece_type
 
 
 class Game:
-    def __init__(self, player_1, player_2, board):
+    def __init__(self, player_1, player_2, board, evaluator=None):
         self.player_1 = player_1
         self.player_2 = player_2
         self.board = board
         self.current_player = player_1
         self.move_history = []
+        self.game_over = False
+        self.total_points = 0
+        self.points_history = []
+        self.evaluator = evaluator
+        self.analysis_board = chess.Board() if evaluator is not None else None
+        self.pending_scores = []
 
     def is_game_over(self):
         color = self.current_player.color
 
         return (
                 self.board.is_checkmate(color)
-        or self.board.is_stalemate(color)
-        or self.board.is_insufficient_material()
-    )
+                or self.board.is_stalemate(color)
+                or self.board.is_insufficient_material()
+        )
 
-    def make_move(self, start, target, promotion_piece_type=None):
-        piece = self.board.get_cell(start)
-        capture_piece = self.board.get_cell(target)
+    def complete_move(self, move):
+        self.process_move_score(move)
+        self.move_history.append(move)
+        self.current_player = (
+            self.player_2 if self.current_player == self.player_1
+            else self.player_1
+        )
+        self.game_over = self.is_game_over()
+
+    def add_points(self, points):
+        self.points_history.append(points)
+
+        if points is not None:
+            self.total_points += points
+
+    def remove_points(self):
+        if self.points_history:
+            points = self.points_history.pop()
+
+            if points is not None:
+                self.total_points -= points
+            else:
+                self.pending_scores = [
+                    item for item in self.pending_scores
+                    if item[0] != len(self.points_history)
+                ]
+
+    def process_pending_scores(self):
+        if self.evaluator is None:
+            return
+
+        processed = 0
+
+        for index, position, player_move in self.pending_scores:
+            try:
+                points = self.calculate_move_points(position, player_move)
+            except (chess.engine.EngineError, TimeoutError, OSError):
+                try:
+                    self.evaluator.restart()
+                except (chess.engine.EngineError, TimeoutError, OSError):
+                    break
+
+                break
+
+            self.points_history[index] = points
+            self.total_points += points
+            processed += 1
+
+        self.pending_scores = self.pending_scores[processed:]
+
+    def convert_move(self, move):
+        uci = move.move_from + move.move_to
+        if move.is_promotion:
+            promotion_types = {
+                PieceType.QUEEN: "q",
+                PieceType.ROOK: "r",
+                PieceType.BISHOP: "b",
+                PieceType.KNIGHT: "n"
+            }
+            uci += promotion_types[move.promotion_piece_type]
+        return chess.Move.from_uci(uci)
+
+    def process_move_score(self, move):
+        if self.evaluator is None:
+            return
+
+        if self.pending_scores:
+            self.process_pending_scores()
+
+        player_move = self.convert_move(move)
+
+        if player_move not in self.analysis_board.legal_moves:
+            raise ValueError('Chess boards are out of sync')
+
+        position_before = self.analysis_board.copy()
+        try:
+            points = self.calculate_move_points(self.analysis_board, player_move)
+
+        except chess.engine.EngineError:
+            self.pending_scores.append(
+                (len(self.points_history), position_before, player_move)
+            )
+            points = None
+
+        self.analysis_board.push(player_move)
+        self.add_points(points)
+
+    def handle_castling(self, start, target, piece):
         castling_moves = [
             ('e1', 'g1'),
             ('e1', 'c1'),
@@ -897,94 +940,199 @@ class Game:
         ]
         if piece is None:
             return False
-        if (start, target) in castling_moves and piece.piece_type == PieceType.KING:
-            if self.current_player.color == piece.color:
-                if self.board.castling(start, target, self.move_history) is False:
-                    return False
-                castling_rooks = {
-                    ('e1', 'g1'): ('h1', 'f1'),
-                    ('e1', 'c1'): ('a1', 'd1'),
-                    ('e8', 'g8'): ('h8', 'f8'),
-                    ('e8', 'c8'): ('a8', 'd8'),
-                }
-                rook_start, rook_target = castling_rooks[(start, target)]
-                move_castling = self.board.execute_castling(start, target, rook_start, rook_target)
-                if move_castling:
-                    self.move_history.append(Move(self.current_player, start, target, capture_piece, piece))
-                    self.current_player = (
-                        self.player_2 if self.current_player == self.player_1
-                        else self.player_1
-                    )
-                    return True
-                else:
-                    return False
-            else:
-                return False
-
-        if self.current_player.color == piece.color:
-            promotion_ranks = {
-                Color.WHITE: '8',
-                Color.BLACK: '1'
+        if (start, target) not in castling_moves or piece.piece_type != PieceType.KING:
+            return False
+        if self.current_player.color != piece.color:
+            return False
+        if self.board.castling(start, target, self.move_history) is False:
+            return False
+        castling_rooks = {
+            ('e1', 'g1'): ('h1', 'f1'),
+            ('e1', 'c1'): ('a1', 'd1'),
+            ('e8', 'g8'): ('h8', 'f8'),
+            ('e8', 'c8'): ('a8', 'd8'),
             }
-            is_promotion = (
-                    piece.piece_type is PieceType.PAWN
-                    and target[1] == promotion_ranks[piece.color]
-            )
-            if is_promotion and promotion_piece_type not in (
+        rook_start, rook_target = castling_rooks[(start, target)]
+        move_castling = self.board.execute_castling(
+            start, target, rook_start, rook_target
+        )
+        if not move_castling:
+            return False
+
+        move = Move(
+            self.current_player,
+            start,
+            target,
+            None,
+            piece,
+            is_castling=True
+        )
+        self.complete_move(move)
+        return True
+
+    def calculate_move_points(self, board, player_move):
+        if self.evaluator is None:
+            return 0
+
+        return self.evaluator.score_move(board, player_move)
+
+    def is_promotion(self, piece, target):
+        promotion_ranks = {
+            Color.WHITE: '8',
+            Color.BLACK: '1'
+        }
+        is_promotion = (
+                piece.piece_type is PieceType.PAWN
+                and target[1] == promotion_ranks[piece.color]
+        )
+        return is_promotion
+
+    def is_valid_promotion(self, promotion_piece_type):
+        if promotion_piece_type not in (
                 PieceType.QUEEN,
                 PieceType.ROOK,
                 PieceType.BISHOP,
                 PieceType.KNIGHT
-                ):
-                    return False
+        ):
+            return False
+        return True
 
-            is_en_passant = self.board.en_passant(
-                start, target, piece.color, self.move_history
-            )
-            if is_en_passant:
-                captured_position = target[0] + start[1]
-                capture_piece = self.board.get_cell(captured_position)
+    def get_captured_piece(self, start, target, is_en_passant):
+        if is_en_passant:
+            captured_position = target[0] + start[1]
+            return self.board.get_cell(captured_position)
+        return self.board.get_cell(target)
 
-            result = self.board.make_move(
-                start,
-                target,
-                target if is_en_passant else None
-            )
-            if result:
-                if is_promotion:
-                    pawn_promotion = self.board.pawn_change(target, promotion_piece_type)
-                self.move_history.append(
-                    Move(self.current_player, start, target, capture_piece, piece, is_en_passant)
-                )
-                self.current_player = (
-                self.player_2 if self.current_player == self.player_1
-                    else self.player_1
-                )
-                return True
-            else:
-                return False
+    def make_move(self, start, target, promotion_piece_type=None):
+        if self.game_over or self.is_game_over():
+            return False
 
-        return False
+        if not (
+                isinstance(start, str)
+                and isinstance(target, str)
+                and len(start) == 2
+                and len(target) == 2
+                and start[0] in "abcdefgh"
+                and target[0] in "abcdefgh"
+                and start[1] in "12345678"
+                and target[1] in "12345678"
+        ):
+            return False
+        piece = self.board.get_cell(start)
+
+        if promotion_piece_type is not None and (
+                piece is None
+                or piece.piece_type != PieceType.PAWN
+        ):
+            return False
+
+        castling_moves = [
+            ('e1', 'g1'),
+            ('e1', 'c1'),
+            ('e8', 'g8'),
+            ('e8', 'c8'),
+        ]
+        if piece is None:
+            return False
+
+        if self.current_player.color != piece.color:
+            return False
+
+        if (start, target) in castling_moves and piece.piece_type == PieceType.KING:
+            return self.handle_castling(start, target, piece)
+
+        is_promotion = self.is_promotion(piece, target)
+        is_valid_promotion = self.is_valid_promotion(promotion_piece_type)
+
+        if not is_promotion and promotion_piece_type is not None:
+            return False
+
+        if is_promotion and not is_valid_promotion:
+            return False
+
+        is_en_passant = self.board.en_passant(
+            start, target, piece.color, self.move_history
+        )
+        capture_piece = self.get_captured_piece(start, target, is_en_passant)
+
+        result = self.board.make_move(
+            start,
+            target,
+            target if is_en_passant else None
+        )
+        if not result:
+            return False
+
+        if is_promotion:
+            self.board.pawn_change(target, promotion_piece_type)
+
+        move = Move(
+            self.current_player,
+            start,
+            target,
+            capture_piece,
+            piece,
+            is_en_passant,
+            is_promotion=is_promotion,
+            promotion_piece_type=promotion_piece_type if is_promotion else None
+        )
+        self.complete_move(move)
+        return True
 
     def undo_move(self):
-        if self.move_history == []:
+        if not self.move_history:
             return False
+
+        last_move = self.move_history.pop()
+
+        if last_move.is_promotion:
+            piece_move = last_move.piece
         else:
-            last_move = self.move_history.pop()
             piece_move = self.board.get_cell(last_move.move_to)
-            self.board.set_cell(last_move.move_to, None)
-            self.board.set_cell(last_move.move_from, piece_move)
-            piece_move.position = last_move.move_from
-            if last_move.capture_piece is not None:
-                if last_move.is_en_passant:
-                    captured_position = last_move.move_to[0] + last_move.move_from[1]
-                    self.board.set_cell(captured_position, last_move.capture_piece)
-                    last_move.capture_piece.position = captured_position
-                else:
-                    self.board.set_cell(last_move.move_to, last_move.capture_piece)
-                    last_move.capture_piece.position = last_move.move_to
-            self.current_player = last_move.player
-            return True
+
+        self.board.set_cell(last_move.move_to, None)
+        self.board.set_cell(last_move.move_from, piece_move)
+        piece_move.position = last_move.move_from
+        castling_rooks = {
+            ('e1', 'g1'): ('h1', 'f1'),
+            ('e1', 'c1'): ('a1', 'd1'),
+            ('e8', 'g8'): ('h8', 'f8'),
+            ('e8', 'c8'): ('a8', 'd8')
+        }
+        if last_move.is_castling:
+            rook_start, rook_target = castling_rooks[
+                (last_move.move_from, last_move.move_to)
+            ]
+            rook = self.board.get_cell(rook_target)
+            self.board.set_cell(rook_target, None)
+            self.board.set_cell(rook_start, rook)
+            rook.position = rook_start
+
+        if last_move.capture_piece is not None:
+            if last_move.is_en_passant:
+                captured_position = last_move.move_to[0] + last_move.move_from[1]
+                self.board.set_cell(captured_position, last_move.capture_piece)
+                last_move.capture_piece.position = captured_position
+            else:
+                self.board.set_cell(last_move.move_to, last_move.capture_piece)
+                last_move.capture_piece.position = last_move.move_to
+        self.current_player = last_move.player
+        self.game_over = self.is_game_over()
+
+        if self.analysis_board is not None:
+            self.analysis_board.pop()
+
+        if self.points_history:
+            self.remove_points()
+        return True
+
+
+
+
+
+    
+
+
 
 
 
