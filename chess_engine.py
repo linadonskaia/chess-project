@@ -553,14 +553,46 @@ class Board:
         elif piece.piece_type == PieceType.KING:
             return self.king_attack(coordinate)
 
-    def has_legal_moves(self, color):
+    def get_piece_legal_moves(self, start, move_history):
+        piece = self.get_cell(start)
+
+        if piece is None:
+            return []
+
+        en_passant_target = None
+
+        if piece.piece_type == PieceType.PAWN:
+            for target in self.pawn_attack(start):
+                if self.en_passant(
+                        start, target, piece.color, move_history
+                ):
+                    en_passant_target = target
+                    break
+
+        legal_moves = self.legal_move(start, en_passant_target)
+
+        if piece.piece_type == PieceType.KING:
+            castling_moves = {
+                "e1": ["g1", "c1"],
+                "e8": ["g8", "c8"]
+            }
+            for target in castling_moves.get(start, []):
+                if self.castling(start, target, move_history):
+                    legal_moves.append(target)
+
+        return legal_moves
+
+    def has_legal_moves(self, color, move_history=()):
         for x_index in range(8):
             for y_index in range(8):
                 piece = self.matrix[x_index][y_index]
+
                 if piece is not None and piece.color == color:
                     coordinate = self.gen_coordinate(x_index, y_index)
-                    if self.legal_move(coordinate):
+
+                    if self.get_piece_legal_moves(coordinate, move_history):
                         return True
+
         return False
 
     def is_in_check(self, color):
@@ -578,17 +610,15 @@ class Board:
                         return True
         return False
 
-
-    def is_checkmate(self, color):
-        moves = self.has_legal_moves(color)
+    def is_checkmate(self, color, move_history=()):
+        moves = self.has_legal_moves(color, move_history)
         in_check = self.is_in_check(color)
         if in_check and not moves:
             return True
         return False
 
-
-    def is_stalemate(self, color):
-        moves = self.has_legal_moves(color)
+    def is_stalemate(self, color, move_history=()):
+        moves = self.has_legal_moves(color, move_history)
         in_check = self.is_in_check(color)
         if not in_check and not moves:
             return True
@@ -841,8 +871,8 @@ class Game:
         color = self.current_player.color
 
         return (
-                self.board.is_checkmate(color)
-                or self.board.is_stalemate(color)
+                self.board.is_checkmate(color, self.move_history)
+                or self.board.is_stalemate(color, self.move_history)
                 or self.board.is_insufficient_material()
         )
 
@@ -955,37 +985,9 @@ class Game:
             if piece.color != self.current_player.color:
                 return []
 
-            en_passant_target = None
-
-            if piece.piece_type == PieceType.PAWN:
-                for file in "abcdefgh":
-                    for rank in ("3", "6"):
-                        target = file + rank
-
-                        if self.board.en_passant(
-                                start, target, piece.color, self.move_history
-                        ):
-                            en_passant_target = target
-                            break
-
-                    if en_passant_target is not None:
-                        break
-
-            legal_moves = self.board.legal_move(
-                start, en_passant_target
+            return self.board.get_piece_legal_moves(
+                start, self.move_history
             )
-
-            if piece.piece_type == PieceType.KING:
-                castling_moves = {
-                    "e1": ["g1", "c1"],
-                    "e8": ["g8", "c8"]
-                }
-
-                for target in castling_moves.get(start, []):
-                    if self.board.castling(start, target, self.move_history):
-                        legal_moves.append(target)
-
-            return legal_moves
 
     def handle_castling(self, start, target, piece):
         castling_moves = [

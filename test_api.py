@@ -1,5 +1,5 @@
 from fastapi.testclient import TestClient
-from api import app
+from api import app, games
 from concurrent.futures import ThreadPoolExecutor
 import chess.engine
 import pytest
@@ -577,7 +577,14 @@ def test_cors_allowed_origin(client):
         "access-control-allow-origin"
     ] == "http://localhost:5173"
 
+def test_lifespan_clears_games():
+    with TestClient(app) as test_client:
+        response = test_client.post("/game")
+        game_id = response.json()["game_id"]
 
+        assert game_id in games
+
+    assert len(games) == 0
 
 
 

@@ -16,6 +16,7 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
+        games.clear()
         app.state.evaluator.close()
 
 app = FastAPI(lifespan=lifespan)

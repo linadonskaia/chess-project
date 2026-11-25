@@ -3805,7 +3805,48 @@ def test_castling_rejects_promotion_argument():
     assert game.move_history == []
     assert game.current_player is player_1
 
+def test_en_passant_prevents_checkmate():
+    board = Board()
+    board.matrix = [[None for _ in range(8)] for _ in range(8)]
 
+    pieces = {
+        "a4": (Color.WHITE, PieceType.KING),
+        "a5": (Color.WHITE, PieceType.PAWN),
+        "c4": (Color.BLACK, PieceType.KING),
+        "b5": (Color.BLACK, PieceType.PAWN),
+        "a6": (Color.BLACK, PieceType.KNIGHT),
+        "b2": (Color.BLACK, PieceType.ROOK),
+        "c2": (Color.BLACK, PieceType.KNIGHT)
+    }
+
+    for position, (color, piece_type) in pieces.items():
+        board.set_cell(
+            position, Piece(color, piece_type, position)
+        )
+
+    game = Game(
+        Player(Color.WHITE),
+        Player(Color.BLACK),
+        board
+    )
+
+    game.move_history.append(
+        Move(
+            game.player_2,
+            "b7",
+            "b5",
+            None,
+            board.get_cell("b5")
+        )
+    )
+
+    assert board.is_in_check(Color.WHITE)
+    assert not board.has_legal_moves(Color.WHITE)
+    assert board.has_legal_moves(
+        Color.WHITE, game.move_history
+    )
+    assert not game.is_game_over()
+    assert game.get_legal_moves("a5") == ["b6"]
 
 
 
