@@ -1816,7 +1816,7 @@ def test_game_detects_stalemate_after_successful_move():
     assert game.is_game_over() is True
 
 
-def test_undo_move_that_caused_checkmate():
+def test_undo_is_forbidden_after_checkmate():
     board = Board()
     board.matrix = [[None for _ in range(8)] for _ in range(8)]
 
@@ -1832,16 +1832,18 @@ def test_undo_move_that_caused_checkmate():
     assert board.is_checkmate(Color.BLACK) is True
     assert game.is_game_over() is True
 
-    assert game.undo_move() is True
+    history_before = game.move_history.copy()
+    queen = board.get_cell("b7")
 
-    assert board.get_cell("b6") is not None
-    assert board.get_cell("b7") is None
-    assert game.current_player == white
-    assert game.move_history == []
-    assert game.is_game_over() is False
+    assert game.undo_move() is False
+    assert game.is_game_over() is True
+    assert board.get_cell("b7") is queen
+    assert board.get_cell("b6") is None
+    assert game.move_history == history_before
+    assert game.current_player is black
 
 
-def test_undo_move_that_caused_stalemate():
+def test_undo_is_forbidden_after_stalemate():
     board = Board()
     board.matrix = [[None for _ in range(8)] for _ in range(8)]
 
@@ -1857,13 +1859,16 @@ def test_undo_move_that_caused_stalemate():
     assert board.is_stalemate(Color.BLACK) is True
     assert game.is_game_over() is True
 
-    assert game.undo_move() is True
+    history_before = game.move_history.copy()
+    queen = board.get_cell("c7")
 
-    assert board.get_cell("d7") is not None
-    assert board.get_cell("c7") is None
-    assert game.current_player == white
-    assert game.move_history == []
-    assert game.is_game_over() is False
+    assert game.undo_move() is False
+    assert game.is_game_over() is True
+    assert board.is_stalemate(Color.BLACK) is True
+    assert board.get_cell("c7") is queen
+    assert board.get_cell("d7") is None
+    assert game.move_history == history_before
+    assert game.current_player is black
 
 def test_white_kingside_castling(game):
     board = game.board
@@ -2496,6 +2501,8 @@ def test_undo_promotion(start, target, color, promotion_type):
     # Расставляем королей
     board.set_cell("b1", Piece(Color.WHITE, PieceType.KING, "b1"))
     board.set_cell("g8", Piece(Color.BLACK, PieceType.KING, "g8"))
+
+    board.set_cell("d2", Piece(Color.WHITE, PieceType.PAWN, "d2"))
 
     # Создаём пешку
     pawn = Piece(color, PieceType.PAWN, start)
@@ -3632,6 +3639,8 @@ def test_promotion_to_different_piece_after_undo():
     board.set_cell("e1", Piece(Color.WHITE, PieceType.KING, "e1"))
     board.set_cell("e8", Piece(Color.BLACK, PieceType.KING, "e8"))
 
+    board.set_cell("d2", Piece(Color.WHITE, PieceType.PAWN, "d2"))
+
     white_pawn = Piece(Color.WHITE, PieceType.PAWN, "a7")
     board.set_cell("a7", white_pawn)
 
@@ -3732,7 +3741,7 @@ def test_winner_cannot_move_after_checkmate():
     assert len(game.move_history) == 4
 
 
-def test_game_resumes_after_undo_checkmate():
+def test_game_cannot_resume_after_checkmate():
     board = Board()
     player_1 = Player(Color.WHITE)
     player_2 = Player(Color.BLACK)
@@ -3744,23 +3753,43 @@ def test_game_resumes_after_undo_checkmate():
     assert game.make_move("d8", "h4") is True
 
     assert game.game_over is True
-    assert game.make_move("a2", "a3") is False
 
-    # Отменяем матующий ход
-    assert game.undo_move() is True
+    history_before = game.move_history.copy()
+    points_before = game.total_points
 
-    assert game.game_over is False
-    assert game.current_player is player_2
-    assert board.get_cell("d8").piece_type == PieceType.QUEEN
-    assert board.get_cell("h4") is None
-
-    # Чёрные выбирают другой ход
-    assert game.make_move("b8", "c6") is True
-
-    assert game.game_over is False
-    assert len(game.move_history) == 4
+    assert game.undo_move() is False
+    assert game.game_over is True
+    assert game.is_game_over() is True
+    assert game.move_history == history_before
+    assert game.total_points == points_before
     assert game.current_player is player_1
 
+    assert game.make_move("a2", "a3") is False
+
+def test_undo_is_forbidden_after_insufficient_material():
+    board = Board()
+    board.matrix = [[None for _ in range(8)] for _ in range(8)]
+
+    board.set_cell("e1", Piece(Color.WHITE, PieceType.KING, "e1"))
+    board.set_cell("e8", Piece(Color.BLACK, PieceType.KING, "e8"))
+    board.set_cell("a7", Piece(Color.WHITE, PieceType.PAWN, "a7"))
+
+    white = Player(Color.WHITE)
+    black = Player(Color.BLACK)
+    game = Game(white, black, board)
+
+    assert game.make_move("a7", "a8", PieceType.KNIGHT) is True
+    assert game.is_game_over() is True
+
+    history_before = game.move_history.copy()
+    knight = board.get_cell("a8")
+
+    assert game.undo_move() is False
+    assert game.is_game_over() is True
+    assert game.move_history == history_before
+    assert board.get_cell("a8") is knight
+    assert board.get_cell("a7") is None
+    assert game.current_player is black
 
 def test_rejects_promotion_argument_on_normal_move():
     board = Board()

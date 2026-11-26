@@ -229,6 +229,32 @@ def test_undo_empty_history(client):
     assert response.status_code == 400
     assert response.json()["detail"] == "No moves to undo"
 
+def test_undo_after_game_over(client):
+    game_id = client.post("/game").json()["game_id"]
+
+    moves = [
+        ("f2", "f3"),
+        ("e7", "e5"),
+        ("g2", "g4"),
+        ("d8", "h4")
+    ]
+
+    for start, target in moves:
+        response = client.post(
+            f"/game/{game_id}/move",
+            json={"start": start, "target": target}
+        )
+        assert response.status_code == 200
+
+    before = client.get(f"/game/{game_id}").json()
+    assert before["game_over"] is True
+
+    response = client.post(f"/game/{game_id}/undo")
+    assert response.status_code == 400
+
+    after = client.get(f"/game/{game_id}").json()
+    assert before == after
+
 def test_undo_game_not_found(client):
     response = client.post("/game/unknown/undo")
 

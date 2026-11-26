@@ -1143,6 +1143,9 @@ class Game:
             if not self.move_history:
                 return False
 
+            if self.is_game_over():
+                return False
+
             last_move = self.move_history.pop()
 
             if last_move.is_promotion:
