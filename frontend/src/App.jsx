@@ -202,7 +202,6 @@ async function handleSquareClick(square) {
         requestLock.current = false
         setIsLoading(false)
     }
-    console.log(square, legalMove)
 }
 
   async function makeMove(id, start, target, promotion = null) {
@@ -254,19 +253,37 @@ async function handleUndo() {
 
   return (
       <>
-        <h1>Chess Flip</h1>
-        <p>Total Points: {totalPoints} </p>
+        <header className="app-header">
+            <h1>Chess Flip</h1>
+            <p className="app-subtitle">
+            </p>
+        </header>
+          <main className="game-layout">
+              <section className="game-panel">
+        <div className="score-card">
+            <span className="score-label">Total Points</span>
+        <div className="score-value">
+            {totalPoints}
+                <span className="score-unit">XP</span>
+            </div>
+        </div>
+                  <div className="level-field">
+                  <label htmlFor="level-select" className="field-label">
+                        Game mode
+                  </label>
           <select
-            value={selectedLevel}
-                onChange={(event) => setSelectedLevel(event.target.value)}
-            disabled={isLoading}
-            >
+              id="level-select"
+                value={selectedLevel}
+                    onChange={(event) => setSelectedLevel(event.target.value)}
+                disabled={isLoading}
+                >
                 {levels.map((level) => (
                     <option key={level.id} value={level.id}>
                         {level.name}
                     </option>
                 ))}
             </select>
+                      </div>
             <button
                 type="button"
                 className="newGame"
@@ -283,7 +300,6 @@ async function handleUndo() {
                     >
                 Undo
                 </button>
-        <p>Game ID: {gameId}</p>
             {gameOver && (
                 <div className="game-over">
                     Game Over
@@ -310,6 +326,8 @@ async function handleUndo() {
                 ))}
             </div>
             )}
+              </section>
+                <section className="board-section">
             {squares.map((row,rowIndex) => (
 
         <div className="board-row" key={row[0]}>
@@ -341,7 +359,9 @@ async function handleUndo() {
             </button>
             ))}
         </div>
-        ))}
+                ))}
+                </section>
+         </main>
       </>
     )
   }
