@@ -612,6 +612,52 @@ def test_lifespan_clears_games():
 
     assert len(games) == 0
 
+def test_get_levels(client):
+    response = client.get("/levels")
 
+    assert response.status_code == 200
 
+    levels = response.json()
 
+    assert len(levels) == 5
+
+    assert {level["id"] for level in levels} == {
+        "classic",
+        "castling",
+        "en_passant",
+        "promotion",
+        "checkmate"
+    }
+
+    for level in levels:
+        assert level["name"]
+        assert level["description"]
+        assert "fen" not in level
+def test_create_game_with_level(client):
+    response = client.post("/game?level_id=promotion")
+
+    assert response.status_code == 201
+
+    game_id = response.json()["game_id"]
+
+    response = client.get(f"/game/{game_id}")
+
+    assert response.status_code == 200
+
+    game = response.json()
+
+    assert game["board"]["a7"] == {
+        "type": "pawn",
+        "color": "white"
+    }
+
+    assert game["board"]["a8"] is None
+    assert game["current_player"] == "white"
+    assert game["total_points"] == 0
+    assert game["game_over"] is False
+
+def test_create_game_with_invalid_level(client):
+    response = client.post("/game?level_id=unknown")
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Level not found"

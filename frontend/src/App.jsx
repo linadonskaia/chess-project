@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import './App.css'
 
 function App() {
@@ -6,13 +6,14 @@ function App() {
   const [board, setBoard] = useState({})
   const [gameId, setGameId] = useState(null)
   const [currentPlayer, setCurrentPlayer] = useState("white")
+  const [boardOrientation, setBoardOrientation] = useState("white")
   const [gameOver, setGameOver] = useState(false)
   const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
   const ranks = [8, 7, 6, 5, 4, 3, 2, 1]
   const reversedFiles = [...files].reverse()
   const reversedRanks = [...ranks].reverse()
-  const visibleFiles = currentPlayer === "white" ? files : reversedFiles
-  const visibleRanks = currentPlayer === "white" ? ranks : reversedRanks
+  const visibleFiles = boardOrientation === "white" ? files : reversedFiles
+  const visibleRanks = boardOrientation === "white" ? ranks : reversedRanks
   const squares = visibleRanks.map(rank =>
       visibleFiles.map(file => file + rank)
   )
@@ -23,6 +24,8 @@ function App() {
     const [isLoading, setIsLoading] = useState(false)
     const [error, setError] = useState(null)
     const requestLock = useRef(false)
+    const [levels, setLevels] = useState([]);
+    const [selectedLevel, setSelectedLevel] = useState("classic");
     const pieceSymbols = {
     white: {
         king: "♔",
@@ -41,7 +44,7 @@ function App() {
         pawn: "♟"
     }
 }
-function updateGameState(gameData) {
+async function updateGameState(gameData, delay = 1000) {
 
     setBoard(gameData.board)
     setTotalPoints(gameData.total_points)
@@ -50,8 +53,36 @@ function updateGameState(gameData) {
     setSelectedSquare(null)
     setLegalMoves([])
     setPendingPromotion(null)
+    if (delay > 0) {
+    await new Promise(resolve => setTimeout(resolve, delay))
+    }
+
+    setBoardOrientation(gameData.current_player)
 
 }
+
+async function getLevels() {
+    const response = await fetch("http://localhost:8000/levels");
+
+    if (!response.ok) {
+        throw new Error("Failed to load levels");
+    }
+
+    const data = await response.json();
+    return data;
+}
+useEffect(() => {
+    async function loadLevels() {
+        try {
+            const data = await getLevels();
+            setLevels(data);
+        } catch (err) {
+            setError(err.message);
+        }
+    }
+
+    loadLevels();
+}, []);
 
   async function createGame(){
     if (requestLock.current){
@@ -61,7 +92,7 @@ function updateGameState(gameData) {
     setIsLoading(true)
     setError(null)
     try {
-    const response = await fetch('http://127.0.0.1:8000/game', {
+    const response = await fetch(`http://localhost:8000/game?level_id=${selectedLevel}`, {
       method: 'POST'
     })
 
@@ -71,7 +102,7 @@ function updateGameState(gameData) {
     const data = await response.json()
     const gameData = await getGame(data.game_id)
     setGameId(data.game_id)
-    updateGameState(gameData)
+    await updateGameState(gameData, 0)
     console.log(gameData)}
 
     catch (err) {
@@ -117,7 +148,7 @@ async function handlePromotion(promotion){
     setError(null)
     try {
     const gameData = await makeMove(gameId, pendingPromotion.start, pendingPromotion.target, promotion)
-    updateGameState(gameData)}
+    await updateGameState(gameData)}
     catch (err) {
     setError(err.message)
 }
@@ -149,7 +180,7 @@ async function handleSquareClick(square) {
             return
         }
     const gameData = await makeMove(gameId, selectedSquare, square)
-      updateGameState(gameData)
+      await updateGameState(gameData)
       return
     }
     if (!board[square]) {
@@ -209,7 +240,7 @@ async function handleUndo() {
       setError(null)
       try {
       const gameData = await undoMove(gameId)
-        updateGameState(gameData)
+        await updateGameState(gameData)
       }
       catch (err) {
         setError(err.message)
@@ -225,6 +256,17 @@ async function handleUndo() {
       <>
         <h1>Chess Flip</h1>
         <p>Total Points: {totalPoints} </p>
+          <select
+            value={selectedLevel}
+                onChange={(event) => setSelectedLevel(event.target.value)}
+            disabled={isLoading}
+            >
+                {levels.map((level) => (
+                    <option key={level.id} value={level.id}>
+                        {level.name}
+                    </option>
+                ))}
+            </select>
             <button
                 type="button"
                 className="newGame"
@@ -269,8 +311,10 @@ async function handleUndo() {
             </div>
             )}
             {squares.map((row,rowIndex) => (
+
         <div className="board-row" key={row[0]}>
             {row.map((square, colIndex) => (
+
                 <button
                     className={((rowIndex + colIndex) % 2 === 0
                         ? "square light"
@@ -282,6 +326,17 @@ async function handleUndo() {
                 onClick={() => handleSquareClick(square)}
                 disabled= {isLoading || !gameId || !!pendingPromotion || gameOver}
                 >
+                    {colIndex === 0 && (
+                        <span className="rank-label">
+                            {visibleRanks[rowIndex]}
+                        </span>
+                    )}
+
+                    {rowIndex === 7 && (
+                        <span className="file-label">
+                            {visibleFiles[colIndex]}
+                        </span>
+                    )}
               {pieceSymbols[board[square]?.color]?.[board[square]?.type]}
             </button>
             ))}

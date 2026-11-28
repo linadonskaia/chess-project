@@ -7,6 +7,8 @@ from uuid import uuid4
 from threading import RLock
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
+from levels import LEVELS
+from position_loader import create_game_from_fen
 import os
 
 @asynccontextmanager
@@ -86,14 +88,32 @@ def make_move(move: MoveRequest, game_id: str):
 
         return serialize_game(game, game_id)
 
+@app.get("/levels")
+def get_levels():
+    return [
+        {
+            "id": level_id,
+            "name": level["name"],
+            "description": level["description"]
+        }
+        for level_id, level in LEVELS.items()
+    ]
+
 @app.post("/game", status_code=201)
-def create_game():
-    board = Board()
-    player_1 = Player(Color.WHITE)
-    player_2 = Player(Color.BLACK)
-    game = Game(
-        player_1, player_2, board, app.state.evaluator
+def create_game(level_id: str = "classic"):
+    level = LEVELS.get(level_id)
+
+    if level is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Level not found"
+        )
+
+    game = create_game_from_fen(
+        level["fen"],
+        app.state.evaluator
     )
+
     game_id = str(uuid4())
     games[game_id] = game
     return {"status": "created", "game_id": game_id}

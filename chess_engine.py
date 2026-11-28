@@ -57,9 +57,17 @@ class Piece:
         self.piece_type = piece_type
         self.position = position
 
+
 class Board:
     def __init__(self):
-        self.matrix = []                        #пустая матрица
+        self.matrix = []
+        self.castling_rights = {
+            "white_short": True,
+            "white_long": True,
+            "black_short": True,
+            "black_long": True
+        }
+        self.initial_move = None
         for i in range(8):                      #доска 8 на 8
             row = []
             for j in range(8):
@@ -627,6 +635,7 @@ class Board:
     def castling(self, king_position,target_position, move_history):
         castling_operations = {
         'white_short': {
+            'allowed': self.castling_rights['white_short'],
             'color': Color.WHITE,
             'king': ('e1', 'g1'),
             'rook': ('h1', 'f1'),
@@ -634,6 +643,7 @@ class Board:
             'king_path' : ['f1', 'g1'],
         },
         'white_long': {
+            'allowed': self.castling_rights['white_long'],
             'color': Color.WHITE,
             'king': ('e1', 'c1'),
             'rook': ('a1', 'd1'),
@@ -641,6 +651,7 @@ class Board:
             'king_path': ['d1', 'c1']
         },
         'black_short': {
+            'allowed': self.castling_rights['black_short'],
             'color': Color.BLACK,
             'king': ('e8', 'g8'),
             'rook': ('h8', 'f8'),
@@ -648,6 +659,7 @@ class Board:
             'king_path': ['f8', 'g8'],
         },
         'black_long': {
+            'allowed': self.castling_rights['black_long'],
             'color': Color.BLACK,
             'king': ('e8', 'c8'),
             'rook': ('a8', 'd8'),
@@ -665,6 +677,9 @@ class Board:
         elif king_position == 'e8' and target_position == 'c8':
             castling_type = castling_operations['black_long']
         else:
+            return False
+
+        if not castling_type['allowed']:
             return False
 
         king_castling = castling_type['king']
@@ -776,10 +791,13 @@ class Board:
                 or enemy_piece.color == color):
             return False
 
-        if not move_history:
-            return False
+        if move_history:
+            last_move = move_history[-1]
+        else:
+            last_move = self.initial_move
 
-        last_move = move_history[-1]
+        if last_move is None:
+            return False
 
         if last_move.move_to != enemy_position:
             return False
